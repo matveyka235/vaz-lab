@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "VAZ LAB — инженерные калькуляторы",
+  "short_name": "VAZ LAB",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101216",
+  "theme_color": "#101216",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
