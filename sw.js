@@ -1,4 +1,4 @@
-const CACHE="vaz-lab-100-public-beta-offline2";
+const CACHE="vaz-lab-101-public-beta";
 const ROOT=new URL("./",self.location.href).href;
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(["./","./index.html","./manifest.webmanifest","./icon.svg"]))));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("vaz-lab-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
