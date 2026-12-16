@@ -11,3 +11,18 @@ test('offline with stopped origin',async({page})=>{
  const url='http://127.0.0.1:'+server.address().port+'/';
  try{await page.goto(url);await page.evaluate(()=>navigator.serviceWorker.ready);await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBeTruthy();expect(await page.evaluate(async()=>!!(await caches.match(new URL('index.html',location.href).href)))).toBeTruthy();await new Promise(resolve=>{server.close(resolve);server.closeAllConnections()});await page.reload();await expect(page.locator('h1')).toContainText('VAZ');await page.getByRole('button',{name:'Гараж',exact:true}).click();await expect(page.getByRole('heading',{name:'Мой гараж'})).toBeVisible()}finally{if(server.listening){server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}}
 });
+
+test('JSON backup round trip and invalid import',async({page})=>{
+ await page.goto('/');await page.getByRole('button',{name:'Гараж',exact:true}).click();
+ await page.getByPlaceholder('Название автомобиля').fill('Backup VAZ');await page.getByRole('button',{name:'Сохранить новый автомобиль'}).click();
+ const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'Резервная копия JSON'}).click();const download=await downloadPromise;
+ const raw=require('node:fs').readFileSync(await download.path());const backup=JSON.parse(raw);expect(backup.format).toBe('vaz-garage');expect(backup.vehicles).toHaveLength(1);
+ const input=page.locator('input[type=file]');await input.setInputFiles({name:'backup.json',mimeType:'application/json',buffer:raw});await expect(page.getByText('Добавлено профилей: 1')).toBeVisible();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('vaz-garage-v1')));expect(saved).toHaveLength(2);expect(saved[1].data).toEqual(backup.vehicles[0].data);expect(saved[1].id).not.toBe(saved[0].id);
+ await input.setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...backup,version:999}))});await expect(page.getByText('Несовместимый файл гаража')).toBeVisible();expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('vaz-garage-v1')))).toEqual(saved);
+});
+test('technical print report',async({page,browserName},testInfo)=>{
+ await page.addInitScript(()=>{window.print=()=>{window.__printCalled=true}});await page.goto('/');await page.getByRole('button',{name:'Гараж',exact:true}).click();await page.getByPlaceholder('Название автомобиля').fill('Report VAZ');await page.getByRole('button',{name:'Отчёт / PDF',exact:true}).click();
+ expect(await page.evaluate(()=>window.__printCalled)).toBe(true);const report=page.locator('#printReport');await expect(report).toContainText('Report VAZ');await expect(report).toContainText('Топливная система');await expect(report).toContainText('Классика — передняя ось');await expect(report).toContainText('Нива — задняя ось');expect(await report.locator('table').count()).toBeGreaterThan(5);await page.emulateMedia({media:'print'});await expect(report).toBeVisible();
+ if(browserName==='chromium'){const pdf=await page.pdf({format:'A4',printBackground:true});expect(pdf.subarray(0,5).toString()).toBe('%PDF-');await testInfo.attach('technical-report',{body:pdf,contentType:'application/pdf'})}
+});
