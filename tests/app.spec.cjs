@@ -48,3 +48,12 @@ test('engineering reference and boundary cases',async({page})=>{
  return out;
  });expect(results.length).toBeGreaterThanOrEqual(50);expect(results.filter(x=>!x.pass)).toEqual([]);
 });
+
+test('invalid inputs and complete garage restoration',async({page})=>{
+ await page.goto('/');
+ const result=await page.evaluate(()=>{
+ const e={...states[0]},t={...states[1]},f={...fuel},a={...suspension[0]};
+ const checks=[Number.isNaN(modules[0].calc({...e,b:-80})[0][1]),Number.isNaN(modules[0].calc({...e,s:0})[2][1]),Number.isNaN(modules[0].calc({...e,n:-1})[4][1]),Number.isNaN(modules[1].calc({...t,f:0})[0][1]),Number.isNaN(modules[1].calc({...t,g1:-1})[0][1]),Number.isNaN(fuelCalc({...f,density:0}).flow),Number.isNaN(fuelCalc({...f,duty:101}).q),Number.isNaN(fuelCalc({...f,mode:'fixed',boost:f.rail}).q),Number.isNaN(suspensionCalc({...a,s:-1}).track)];
+ const before=garageSnapshot();states[0].b=83;states[1].f=4.44;fuel.power=175;transExtra.torque=190;suspension[0].s=30;const saved=garageSnapshot();garageRestore(before);garageRestore(saved);checks.push(JSON.stringify(garageSnapshot())===JSON.stringify(saved));return checks;
+ });expect(result).toEqual(Array(10).fill(true));
+});
