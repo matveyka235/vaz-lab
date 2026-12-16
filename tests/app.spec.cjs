@@ -26,3 +26,25 @@ test('technical print report',async({page,browserName},testInfo)=>{
  expect(await page.evaluate(()=>window.__printCalled)).toBe(true);const report=page.locator('#printReport');await expect(report).toContainText('Report VAZ');await expect(report).toContainText('Топливная система');await expect(report).toContainText('Классика — передняя ось');await expect(report).toContainText('Нива — задняя ось');expect(await report.locator('table').count()).toBeGreaterThan(5);await page.emulateMedia({media:'print'});await expect(report).toBeVisible();
  if(browserName==='chromium'){const pdf=await page.pdf({format:'A4',printBackground:true});expect(pdf.subarray(0,5).toString()).toBe('%PDF-');await testInfo.attach('technical-report',{body:pdf,contentType:'application/pdf'})}
 });
+
+test('engineering reference and boundary cases',async({page})=>{
+ await page.goto('/');
+ const results=await page.evaluate(()=>{
+ const out=[];const check=(name,a,b,t=1e-6)=>out.push({name,pass:Number.isNaN(b)?Number.isNaN(a):Number.isFinite(a)&&Math.abs(a-b)<=t,actual:String(a),expected:String(b)});
+ const engine={cyl:4,b:80,s:80,r:144,h:210,p:26,ch:40,pv:0,gb:80,gt:1,target:0,n:6000};
+ for(const [b,s,cyl] of [[76,66,4],[79,80,4],[82,80,4],[83,88,4],[82,75.6,4],[80,80,1],[80,80,6]])check('volume '+[b,s,cyl],modules[0].calc({...engine,b,s,cyl})[0][1],Math.PI*b*b*s*cyl/4000);
+ for(const n of [0,1000,3000,6000,8000])check('piston speed '+n,modules[0].calc({...engine,n})[4][1],n*0.16/60);
+ for(const cyl of [0,-1,2.5])check('invalid cylinder count '+cyl,modules[0].calc({...engine,cyl})[0][1],NaN);
+ check('zero deck',modules[0].calc(engine)[3][1],0);check('compression',modules[0].calc(engine)[1][1],1+128*Math.PI/(40+1.6*Math.PI));check('invalid chamber',modules[0].calc({...engine,ch:0})[1][1],NaN);
+ for(const a of [0,30,60,90,120,150]){const theta=a*Math.PI/180;const e=40*(1+Math.cos(theta))+144-Math.sqrt(144**2-(40*Math.sin(theta))**2);check('DCR '+a,dcrCalc(11,80,144,a)[0],1+e/8)}
+ for(const x of [[1,80,144,0],[11,0,144,0],[11,80,40,0],[11,80,144,-1],[11,80,144,180]])check('invalid DCR '+x,dcrCalc(...x)[0],NaN);
+ const tr={w:155,a:65,d:14,f:4.1,n:6000,transfer:1,g1:3.667,g2:2.1,g3:1.361,g4:1,g5:.82};
+ for(const n of [0,3000,6000])for(const i of [1,2,3,4,5])check('speed '+n+'/'+i,modules[1].calc({...tr,n})[i-1][1],Math.PI*.5571*n*60/1000/(4.1*tr['g'+i]));
+ check('four speed count',modules[1].calc({...tr,g5:0}).length,4);
+ const ax={t:1365,e:29,z:40,w:5,n:6,a:55,s:0};for(const s of [0,10,30,60]){const v=suspensionCalc({...ax,s});check('track '+s,v.track,1398+2*s);check('ET '+s,v.et,40-s)}
+ const fuel={power:150,count:4,q:192,p:3,rail:3,boost:0,duty:80,bsfc:330,density:.745,pump:90,reserve:25,mode:'ref'};
+ for(const boost of [0,1,2]){check('reference pressure '+boost,fuelCalc({...fuel,boost}).dp,3);check('reference injector '+boost,fuelCalc({...fuel,boost}).q,192)}
+ check('fixed pressure',fuelCalc({...fuel,mode:'fixed',boost:2}).q,192/Math.sqrt(3));check('pump reserve',fuelCalc(fuel).pumpNeed,150/1.35962*330/.745/1000*1.25);
+ return out;
+ });expect(results.length).toBeGreaterThanOrEqual(50);expect(results.filter(x=>!x.pass)).toEqual([]);
+});
